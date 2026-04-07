@@ -36,7 +36,6 @@ from models.failure_criteria import (
 from models.manager import Manager
 from models.performance_test import PerformanceTestObject
 from models.result import BaseResult
-from tools import bridge
 from tools.utils import api_request, require_confirmation, Operations, format_sanitized_traceback
 
 logger = logging.getLogger(__name__)
@@ -53,21 +52,12 @@ class TestManager(Manager):
         if not isinstance(test_id, int) or test_id < 1:
             return BaseResult(error="Missing or invalid required argument 'test_id'. Expected integer.")
 
-        test_result = await api_request(
+        return await api_request(
             self.token,
             "GET",
             f"{TESTS_ENDPOINT}/{test_id}",
             result_formatter=format_tests
         )
-        if test_result.error:
-            return test_result
-        else:
-            # Check if it's valid or allowed
-            project_result = await bridge.read_project(self.token, self.ctx, test_result.result[0].project_id)
-            if project_result.error:
-                return project_result
-            else:
-                return test_result
 
     @require_confirmation(operation=Operations.CREATE)
     async def create(self, test_name: Optional[str], project_id: Optional[int]) -> BaseResult:
@@ -75,11 +65,6 @@ class TestManager(Manager):
             return BaseResult(error="Missing or invalid required argument 'test_name'. Expected non-empty string.")
         if not isinstance(project_id, int) or project_id < 1:
             return BaseResult(error="Missing or invalid required argument 'project_id'. Expected integer.")
-
-        # Check if it's valid or allowed
-        project_result = await bridge.read_project(self.token, self.ctx, project_id)
-        if project_result.error:
-            return project_result
 
         test_body = {
             "name": test_name,
@@ -326,17 +311,11 @@ class TestManager(Manager):
         return script_types.get(extension, 'unknown')
 
     async def list(self, project_id: Optional[int], limit: int = 50,
-                   offset: int = 0, control_ai_consent: bool = True) -> BaseResult:
+                   offset: int = 0) -> BaseResult:
         if not isinstance(project_id, int) or project_id < 1:
             return BaseResult(error="Missing or invalid required argument 'project_id'. Expected integer.")
         if not isinstance(limit, int) or not isinstance(offset, int):
             return BaseResult(error="Invalid arguments 'limit'/'offset'. Expected integers.")
-
-        if control_ai_consent:
-            # Check if it's valid or allowed
-            project_result = await bridge.read_project(self.token, self.ctx, project_id)
-            if project_result.error:
-                return project_result
 
         parameters = {
             "projectId": project_id,
